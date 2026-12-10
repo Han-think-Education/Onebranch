@@ -18,6 +18,7 @@ import type { NavTelemetry, TicketJourney, TransportMode } from '../types/naviga
 interface TelemetryHudProps {
   journey: TicketJourney;
   telemetry: NavTelemetry;
+  routeSource: string;
   followVehicle: boolean;
   onToggleFollow: () => void;
   isSimulating: boolean;
@@ -46,6 +47,7 @@ function ModeIcon({ mode, size = 18 }: { mode: TransportMode; size?: number }) {
 export const TelemetryHud: React.FC<TelemetryHudProps> = ({
   journey,
   telemetry,
+  routeSource,
   followVehicle,
   onToggleFollow,
   isSimulating,
@@ -107,7 +109,9 @@ export const TelemetryHud: React.FC<TelemetryHudProps> = ({
 
       {/* Bottom Navigation Cockpit HUD */}
       <section className="hud-bottom">
-        <div className="hud-status-line">{telemetry.statusText}</div>
+        <div className="hud-status-line">
+          {telemetry.statusText} · <span>{routeSource}</span>
+        </div>
 
         <div className="hud-metrics-grid">
           <div className="metric-primary">

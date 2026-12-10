@@ -5,6 +5,7 @@ import { TicketModal } from './components/TicketModal';
 import { createDefaultJourneys } from './data/hubs';
 import type { TicketJourney } from './types/navigation';
 import { buildRoutePoints, computeTelemetry } from './utils/geo';
+import { resolveJourneyRoute } from './utils/routing';
 
 function App() {
   const presets = useMemo(() => createDefaultJourneys(), []);
@@ -63,16 +64,27 @@ function App() {
     return () => window.clearInterval(interval);
   }, [isSimulating]);
 
-  const route = useMemo(
-    () =>
-      buildRoutePoints(
-        activeJourney.origin,
-        activeJourney.destination,
-        activeJourney.mode,
-        64
-      ),
-    [activeJourney]
+  const [route, setRoute] = useState<Array<[number, number]>>(() =>
+    buildRoutePoints(activeJourney.origin, activeJourney.destination, activeJourney.mode, 64)
   );
+  const [routeSource, setRouteSource] = useState<string>('경로 계산 중...');
+
+  useEffect(() => {
+    const controller = new AbortController();
+    // Immediately set baseline route while async corridor (e.g. OSRM) loads
+    setRoute(
+      buildRoutePoints(activeJourney.origin, activeJourney.destination, activeJourney.mode, 64)
+    );
+
+    resolveJourneyRoute(activeJourney, controller.signal).then((resolved) => {
+      if (!controller.signal.aborted) {
+        setRoute(resolved.points);
+        setRouteSource(resolved.routeSource);
+      }
+    });
+
+    return () => controller.abort();
+  }, [activeJourney]);
 
   const telemetry = useMemo(
     () =>
@@ -119,6 +131,7 @@ function App() {
       <TelemetryHud
         journey={activeJourney}
         telemetry={telemetry}
+        routeSource={routeSource}
         followVehicle={followVehicle}
         onToggleFollow={() => setFollowVehicle((v) => !v)}
         isSimulating={isSimulating}
