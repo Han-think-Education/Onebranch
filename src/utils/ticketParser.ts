@@ -1,4 +1,5 @@
 import { HUB_POINTS, getJourneyNominalSpeedKmh } from '../data/hubs';
+import { lookupByTicketCode } from '../data/timetable';
 import type { HubPoint, TicketJourney, TransportMode, VehicleGradeId } from '../types/navigation';
 
 function detectModeAndGrade(text: string): { mode: TransportMode; grade: VehicleGradeId } {
@@ -77,10 +78,29 @@ export function parseTicketText(rawText: string, now = new Date()): TicketJourne
   const text = rawText.trim();
   if (!text) return null;
 
+  const timeMatches = [...text.matchAll(/\b(\d{1,2}):(\d{2})\b/g)];
+  const toTodayIso = (h: number, m: number) => {
+    const d = new Date(now);
+    d.setHours(h, m, 0, 0);
+    return d.toISOString();
+  };
+
   const { mode, grade } = detectModeAndGrade(text);
   const hubs = findMatchingHubs(text, mode);
 
-  if (hubs.length < 2) return null;
+  // If user entered only a ticket/train/flight code (e.g. "KTX 101" or "KE1205 14:30")
+  if (hubs.length < 2) {
+    const firstTime = timeMatches[0] ? `${timeMatches[0][1]}:${timeMatches[0][2]}` : undefined;
+    const lookedUp = lookupByTicketCode(text, firstTime, now);
+    if (lookedUp) {
+      if (timeMatches.length >= 2) {
+        lookedUp.departureTime = toTodayIso(Number(timeMatches[0][1]), Number(timeMatches[0][2]));
+        lookedUp.arrivalTime = toTodayIso(Number(timeMatches[1][1]), Number(timeMatches[1][2]));
+      }
+      return lookedUp;
+    }
+    return null;
+  }
 
   const origin = hubs[0];
   const destination = hubs[1];
@@ -90,13 +110,6 @@ export function parseTicketText(rawText: string, now = new Date()): TicketJourne
     /\b([A-Z]{2,3}\s?\d{2,4}|KTX\s?\d+|SRT\s?\d+|ITX(?:-[가-힣]+)?\s?\d*|무궁화호?\s?\d*|누리로\s?\d*|우등\s?\d*|고속\s?\d*|시외\s?\d*)\b/i
   );
   const routeCode = codeMatch ? codeMatch[1].toUpperCase() : `${effectiveMode.toUpperCase()} 01`;
-
-  const timeMatches = [...text.matchAll(/\b(\d{1,2}):(\d{2})\b/g)];
-  const toTodayIso = (h: number, m: number) => {
-    const d = new Date(now);
-    d.setHours(h, m, 0, 0);
-    return d.toISOString();
-  };
 
   let departureTime = new Date(now.getTime() - 15 * 60_000).toISOString();
   const draftJourney: TicketJourney = {

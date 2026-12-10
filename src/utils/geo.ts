@@ -81,6 +81,7 @@ export function projectPointOnRoute(
 ): {
   snappedLat: number;
   snappedLng: number;
+  distanceFromRouteKm: number;
   traveledKm: number;
   remainingKm: number;
   totalKm: number;
@@ -91,6 +92,7 @@ export function projectPointOnRoute(
     return {
       snappedLat: lat,
       snappedLng: lng,
+      distanceFromRouteKm: 0,
       traveledKm: 0,
       remainingKm: 0,
       totalKm: 0,
@@ -135,6 +137,7 @@ export function projectPointOnRoute(
   return {
     snappedLat: bestLat,
     snappedLng: bestLng,
+    distanceFromRouteKm: bestDist,
     traveledKm: bestTraveled,
     remainingKm,
     totalKm,
@@ -233,32 +236,42 @@ export function computeTelemetry(params: {
     remainingMinutes = (remainingKm / Math.max(10, speedKmh)) * 60;
     statusText = '데모 시뮬레이션 주행 중';
   } else if (gpsPosition && !preferSchedule) {
-    source = 'gps';
     const proj = projectPointOnRoute(gpsPosition.lat, gpsPosition.lng, route);
-    currentLat = gpsPosition.lat;
-    currentLng = gpsPosition.lng;
-    traveledKm = proj.traveledKm;
-    remainingKm = proj.remainingKm;
-    progress = proj.progress;
-    bearing = bearingDeg(
-      currentLat,
-      currentLng,
-      journey.destination.lat,
-      journey.destination.lng
-    );
+    // If GPS is > 50km off the corridor (e.g. testing from home or indoor drift), fall back to schedule tracking
+    if (proj.distanceFromRouteKm <= 50) {
+      source = 'gps';
+      currentLat = proj.snappedLat;
+      currentLng = proj.snappedLng;
+      traveledKm = proj.traveledKm;
+      remainingKm = proj.remainingKm;
+      progress = proj.progress;
+      bearing = bearingDeg(
+        currentLat,
+        currentLng,
+        journey.destination.lat,
+        journey.destination.lng
+      );
 
-    const liveSpeed =
-      gpsPosition.speedMps !== null && gpsPosition.speedMps > 1
-        ? gpsPosition.speedMps * 3.6
-        : null;
-    speedKmh = liveSpeed ?? Math.round((totalKm / (durationMs / 3_600_000)) * 10) / 10;
+      const liveSpeed =
+        gpsPosition.speedMps !== null && gpsPosition.speedMps > 1
+          ? gpsPosition.speedMps * 3.6
+          : null;
+      speedKmh = liveSpeed ?? Math.round((totalKm / (durationMs / 3_600_000)) * 10) / 10;
 
-    if (liveSpeed && liveSpeed > 8) {
-      remainingMinutes = (remainingKm / liveSpeed) * 60;
-      statusText = '실시간 GPS + 노선 매칭 활성';
+      if (liveSpeed && liveSpeed > 8) {
+        remainingMinutes = (remainingKm / liveSpeed) * 60;
+        statusText = '실시간 GPS + 노선 매칭 활성';
+      } else {
+        remainingMinutes = scheduleRemainingMin;
+        statusText = 'GPS 연결됨 (정차/저속 — 시간표 ETA 병행)';
+      }
     } else {
-      remainingMinutes = scheduleRemainingMin;
-      statusText = 'GPS 연결됨 (정차/저속 구간 — 시간표 ETA 병행)';
+      const pt = interpolateAlongRoute(route, scheduleProgress);
+      currentLat = pt.lat;
+      currentLng = pt.lng;
+      bearing = pt.bearing;
+      speedKmh = Math.round((totalKm / (durationMs / 3_600_000)) * 10) / 10;
+      statusText = `노선 외곽(${Math.round(proj.distanceFromRouteKm)}km) — 티켓 시간표 기준 추적 중`;
     }
   } else {
     const pt = interpolateAlongRoute(route, scheduleProgress);

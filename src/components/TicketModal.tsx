@@ -41,6 +41,23 @@ function estimateDurationMinutes(
   return Math.max(20, Math.round((km / grade.avgSpeedKmh) * 60));
 }
 
+function formatTimeInput(date: Date): string {
+  const hh = String(date.getHours()).padStart(2, '0');
+  const mm = String(date.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+function toIsoForToday(hhmm: string, fallbackOffsetMin: number): string {
+  const now = new Date();
+  const match = hhmm.match(/^(\d{1,2}):(\d{2})$/);
+  if (!match) {
+    return new Date(now.getTime() + fallbackOffsetMin * 60_000).toISOString();
+  }
+  const d = new Date(now);
+  d.setHours(Number(match[1]), Number(match[2]), 0, 0);
+  return d.toISOString();
+}
+
 export const TicketModal: React.FC<TicketModalProps> = ({
   isOpen,
   presets,
@@ -58,9 +75,22 @@ export const TicketModal: React.FC<TicketModalProps> = ({
   const [originId, setOriginId] = useState<string>('seoul-stn');
   const [destId, setDestId] = useState<string>('busan-stn');
   const [routeCode, setRouteCode] = useState<string>('KTX 101');
-  const [durationMin, setDurationMin] = useState<number>(150);
+  const [depTimeStr, setDepTimeStr] = useState<string>(() =>
+    formatTimeInput(new Date(Date.now() - 20 * 60_000))
+  );
+  const [arrTimeStr, setArrTimeStr] = useState<string>(() =>
+    formatTimeInput(new Date(Date.now() + 130 * 60_000))
+  );
 
   if (!isOpen) return null;
+
+  const applyEstimatedTimes = (nextOrigin: string, nextDest: string, nextGrade: VehicleGradeId) => {
+    const mins = estimateDurationMinutes(nextOrigin, nextDest, nextGrade);
+    const dep = new Date(Date.now() - 15 * 60_000);
+    const arr = new Date(dep.getTime() + mins * 60_000);
+    setDepTimeStr(formatTimeInput(dep));
+    setArrTimeStr(formatTimeInput(arr));
+  };
 
   const handleModeChange = (nextMode: TransportMode) => {
     setMode(nextMode);
@@ -75,7 +105,7 @@ export const TicketModal: React.FC<TicketModalProps> = ({
     if (defaultGrade) {
       setGrade(defaultGrade.id);
       setRouteCode(defaultGrade.sampleCode);
-      setDurationMin(estimateDurationMinutes(nextOrigin, nextDest, defaultGrade.id));
+      applyEstimatedTimes(nextOrigin, nextDest, defaultGrade.id);
     }
   };
 
@@ -84,21 +114,21 @@ export const TicketModal: React.FC<TicketModalProps> = ({
     const meta = VEHICLE_GRADES[nextGradeId];
     if (meta) {
       setRouteCode(meta.sampleCode);
-      setDurationMin(estimateDurationMinutes(originId, destId, nextGradeId));
+      applyEstimatedTimes(originId, destId, nextGradeId);
     }
   };
 
   const handleOriginOrDestChange = (nextOrigin: string, nextDest: string) => {
     setOriginId(nextOrigin);
     setDestId(nextDest);
-    setDurationMin(estimateDurationMinutes(nextOrigin, nextDest, grade));
+    applyEstimatedTimes(nextOrigin, nextDest, grade);
   };
 
   const handleParseTicket = () => {
     const parsed = parseTicketText(rawTicket);
     if (!parsed) {
       setParseError(
-        '출발지·도착지 역/공항/터미널/항구 이름 2곳을 포함해 주세요. (예: ITX-청춘 용산 춘천, 시외버스 동서울 속초)'
+        '티켓번호(예: KTX 101, KE1205, ITX 2015) 또는 출발지·도착지 2곳을 입력해 주세요.'
       );
       return;
     }
@@ -113,9 +143,11 @@ export const TicketModal: React.FC<TicketModalProps> = ({
     const destination = HUB_POINTS.find((h) => h.id === destId);
     if (!origin || !destination || origin.id === destination.id) return;
 
-    const now = new Date();
-    const dep = new Date(now.getTime() - 10 * 60_000).toISOString();
-    const arr = new Date(now.getTime() + Math.max(10, durationMin - 10) * 60_000).toISOString();
+    const depIso = toIsoForToday(depTimeStr, -15);
+    let arrIso = toIsoForToday(arrTimeStr, 120);
+    if (new Date(arrIso).getTime() <= new Date(depIso).getTime()) {
+      arrIso = new Date(new Date(arrIso).getTime() + 24 * 3_600_000).toISOString();
+    }
 
     onSelectJourney({
       id: `custom-${Date.now()}`,
@@ -124,8 +156,8 @@ export const TicketModal: React.FC<TicketModalProps> = ({
       routeCode: routeCode.trim() || VEHICLE_GRADES[grade].label,
       origin,
       destination,
-      departureTime: dep,
-      arrivalTime: arr,
+      departureTime: depIso,
+      arrivalTime: arrIso,
     });
     onClose();
   };
@@ -143,22 +175,22 @@ export const TicketModal: React.FC<TicketModalProps> = ({
           </button>
         </div>
 
-        {/* Smart Text Parser */}
+        {/* Smart Text & Ticket Number Parser */}
         <div className="ticket-parser-box">
           <label className="section-label">
             <Sparkles size={14} />
-            <span>예매 문자 / 티켓 텍스트 자동 인식</span>
+            <span>티켓번호 / 편명 조회 또는 예매 문구 인식</span>
           </label>
           <div className="parser-row">
             <input
               type="text"
-              placeholder="예: ITX-청춘 용산 -> 춘천 14:00 ~ 15:15 / 시외버스 동서울 속초"
+              placeholder="예: KTX 101 / KE1205 14:30 / ITX-청춘 용산 춘천"
               value={rawTicket}
               onChange={(e) => setRawTicket(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleParseTicket()}
             />
             <button type="button" className="primary-btn" onClick={handleParseTicket}>
-              인식
+              조회
             </button>
           </div>
           {parseError && <div className="error-text">{parseError}</div>}
@@ -272,13 +304,20 @@ export const TicketModal: React.FC<TicketModalProps> = ({
             </label>
 
             <label>
-              <span>예상 소요 (분)</span>
+              <span>출발 시각 (시간표 추적용)</span>
               <input
-                type="number"
-                min={10}
-                max={1440}
-                value={durationMin}
-                onChange={(e) => setDurationMin(Number(e.target.value))}
+                type="time"
+                value={depTimeStr}
+                onChange={(e) => setDepTimeStr(e.target.value)}
+              />
+            </label>
+
+            <label>
+              <span>도착 시각 (시간표 추적용)</span>
+              <input
+                type="time"
+                value={arrTimeStr}
+                onChange={(e) => setArrTimeStr(e.target.value)}
               />
             </label>
           </div>

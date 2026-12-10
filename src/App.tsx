@@ -21,9 +21,9 @@ function App() {
   const [preferSchedule, setPreferSchedule] = useState(false);
   const [followVehicle, setFollowVehicle] = useState(true);
 
-  // Demo simulation state (allows testing movement & remaining distance at a desk)
+  // Start in live GPS / Schedule tracking by default; users can toggle Demo Simulation anytime
   const [isSimulating, setIsSimulating] = useState(false);
-  const [simulationProgress, setSimulationProgress] = useState<number | null>(0.22);
+  const [simulationProgress, setSimulationProgress] = useState<number | null>(null);
   const [tickNow, setTickNow] = useState(() => new Date());
 
   // Watch browser GPS
@@ -101,7 +101,7 @@ function App() {
 
   const handleSelectJourney = (journey: TicketJourney) => {
     setActiveJourney(journey);
-    setSimulationProgress(0.15);
+    setSimulationProgress(null);
     setIsSimulating(false);
   };
 
