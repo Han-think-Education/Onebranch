@@ -4,37 +4,36 @@ import { buildRoutePoints } from './geo';
 type LatLng = [number, number];
 
 const osrmCache = new Map<string, LatLng[]>();
+const railCache = new Map<string, LatLng[]>();
 
 /**
- * Curated railway corridor waypoints so Korean rail journeys follow
- * real trunk lines instead of cutting straight across mountains/sea.
+ * Fallback railway corridor waypoints when live OSM rail routing is offline/unavailable.
  */
 const RAIL_CORRIDOR_WAYPOINTS: Record<string, LatLng[]> = {
-  // 경부선 / 경부고속선 축
   'seoul-stn->busan-stn': [
-    [37.4162, 126.8845], // 광명
-    [36.7944, 127.1045], // 천안아산
-    [36.6203, 127.3274], // 오송
-    [36.3325, 127.4342], // 대전
-    [36.1135, 128.1806], // 김천구미
-    [35.8797, 128.6285], // 동대구
-    [35.7985, 129.1397], // 경주
-    [35.5514, 129.1386], // 울산
+    [37.4162, 126.8845],
+    [36.7944, 127.1045],
+    [36.6203, 127.3274],
+    [36.3325, 127.4342],
+    [36.1135, 128.1806],
+    [35.8797, 128.6285],
+    [35.7985, 129.1397],
+    [35.5514, 129.1386],
   ],
   'suseo-stn->busan-stn': [
-    [37.0789, 127.0865], // 평택지제
-    [36.7944, 127.1045], // 천안아산
-    [36.6203, 127.3274], // 오송
-    [36.3325, 127.4342], // 대전
-    [36.1135, 128.1806], // 김천구미
-    [35.8797, 128.6285], // 동대구
-    [35.7985, 129.1397], // 경주
-    [35.5514, 129.1386], // 울산
+    [37.0789, 127.0865],
+    [36.7944, 127.1045],
+    [36.6203, 127.3274],
+    [36.3325, 127.4342],
+    [36.1135, 128.1806],
+    [35.8797, 128.6285],
+    [35.7985, 129.1397],
+    [35.5514, 129.1386],
   ],
   'seoul-stn->daejeon-stn': [
-    [37.4162, 126.8845], // 광명
-    [37.2657, 127.0001], // 수원
-    [36.8101, 127.1465], // 천안
+    [37.4162, 126.8845],
+    [37.2657, 127.0001],
+    [36.8101, 127.1465],
   ],
   'seoul-stn->dongdaegu-stn': [
     [37.4162, 126.8845],
@@ -43,30 +42,27 @@ const RAIL_CORRIDOR_WAYPOINTS: Record<string, LatLng[]> = {
     [36.3325, 127.4342],
     [36.1135, 128.1806],
   ],
-  // 경춘선 (용산 -> 춘천)
   'yongsan-stn->chuncheon-stn': [
-    [37.5806, 127.0468], // 청량리
-    [37.5964, 127.0853], // 상봉
-    [37.6584, 127.2435], // 평내호평
-    [37.8147, 127.5105], // 가평
+    [37.5806, 127.0468],
+    [37.5964, 127.0853],
+    [37.6584, 127.2435],
+    [37.8147, 127.5105],
   ],
-  // 강릉선 KTX (서울 -> 강릉)
   'seoul-stn->gangneung-stn': [
-    [37.5806, 127.0468], // 청량리
-    [37.4864, 127.4918], // 양평
-    [37.3728, 127.9437], // 서원주/원주
-    [37.4932, 128.2215], // 횡성/둔내
-    [37.6486, 128.4316], // 평창
+    [37.5806, 127.0468],
+    [37.4864, 127.4918],
+    [37.3728, 127.9437],
+    [37.4932, 128.2215],
+    [37.6486, 128.4316],
   ],
-  // 호남선 (용산 -> 목포 / 광주송정)
   'yongsan-stn->mokpo-stn': [
-    [37.4162, 126.8845], // 광명
-    [36.7944, 127.1045], // 천안아산
-    [36.6203, 127.3274], // 오송
-    [36.4534, 127.0955], // 공주
-    [35.9403, 126.9462], // 익산
-    [35.5653, 126.8548], // 정읍
-    [35.1375, 126.7911], // 광주송정
+    [37.4162, 126.8845],
+    [36.7944, 127.1045],
+    [36.6203, 127.3274],
+    [36.4534, 127.0955],
+    [35.9403, 126.9462],
+    [35.5653, 126.8548],
+    [35.1375, 126.7911],
   ],
   'yongsan-stn->gwangju-stn': [
     [37.4162, 126.8845],
@@ -76,14 +72,13 @@ const RAIL_CORRIDOR_WAYPOINTS: Record<string, LatLng[]> = {
     [35.9403, 126.9462],
     [35.5653, 126.8548],
   ],
-  // 전라선 (용산 -> 여수엑스포)
   'yongsan-stn->yeosu-stn': [
     [37.4162, 126.8845],
     [36.6203, 127.3274],
-    [35.9403, 126.9462], // 익산
-    [35.8498, 127.1618], // 전주
-    [35.4114, 127.3614], // 남원
-    [34.9462, 127.5034], // 순천
+    [35.9403, 126.9462],
+    [35.8498, 127.1618],
+    [35.4114, 127.3614],
+    [34.9462, 127.5034],
   ],
 };
 
@@ -92,32 +87,32 @@ const RAIL_CORRIDOR_WAYPOINTS: Record<string, LatLng[]> = {
  */
 const FERRY_CORRIDOR_WAYPOINTS: Record<string, LatLng[]> = {
   'mokpo-port->jeju-port': [
-    [34.6205, 126.2550], // 목포 외항/진도 북단 수로
-    [34.3350, 126.1850], // 진도 서남 해역
-    [33.9600, 126.3000], // 추자도 인근 해역
-    [33.6600, 126.4600], // 제주 북부 진입 항로
+    [34.6205, 126.2550],
+    [34.3350, 126.1850],
+    [33.9600, 126.3000],
+    [33.6600, 126.4600],
   ],
   'incheon-port->jeju-port': [
-    [37.1800, 126.2200], // 덕적도 남쪽 수로
-    [36.4500, 126.0500], // 서해 외해 항로
-    [35.4500, 125.9500], // 흑산/신안 외해
-    [34.3000, 126.0500], // 진도 외해
-    [33.6600, 126.4200], // 제주 북부 진입
+    [37.1800, 126.2200],
+    [36.4500, 126.0500],
+    [35.4500, 125.9500],
+    [34.3000, 126.0500],
+    [33.6600, 126.4200],
   ],
   'busan-port->jeju-port': [
-    [34.8800, 128.9200], // 거제 동남 외해
-    [34.4200, 128.2500], // 남해 외해
-    [33.9500, 127.3500], // 여수/거문도 외해
-    [33.6200, 126.6800], // 제주 동북 진입
+    [34.8800, 128.9200],
+    [34.4200, 128.2500],
+    [33.9500, 127.3500],
+    [33.6200, 126.6800],
   ],
   'busan-port->hakata-port': [
-    [34.7200, 129.3200], // 대한해협 서수도
-    [34.2200, 129.5500], // 쓰시마 동측 해협
-    [33.8500, 130.0500], // 겐카이나다 진입
+    [34.7200, 129.3200],
+    [34.2200, 129.5500],
+    [33.8500, 130.0500],
   ],
   'pohang-port->ulleung-port': [
-    [36.1800, 129.6500], // 영일만 외해
-    [36.8500, 130.2800], // 동해 항로 중간점
+    [36.1800, 129.6500],
+    [36.8500, 130.2800],
   ],
 };
 
@@ -151,6 +146,26 @@ function lookupCorridorWaypoints(
   return null;
 }
 
+async function fetchWithTimeout(
+  url: string,
+  timeoutMs: number,
+  signal?: AbortSignal
+): Promise<Response | null> {
+  const timeoutController = new AbortController();
+  const timeoutId = window.setTimeout(() => timeoutController.abort(), timeoutMs);
+  const onAbort = () => timeoutController.abort();
+  signal?.addEventListener('abort', onAbort);
+
+  try {
+    return await fetch(url, { signal: timeoutController.signal });
+  } catch {
+    return null;
+  } finally {
+    window.clearTimeout(timeoutId);
+    signal?.removeEventListener('abort', onAbort);
+  }
+}
+
 async function fetchOsrmDrivingRoute(
   origin: { lat: number; lng: number },
   destination: { lat: number; lng: number },
@@ -161,36 +176,53 @@ async function fetchOsrmDrivingRoute(
   if (cached) return cached;
 
   const url = `https://router.project-osrm.org/route/v1/driving/${origin.lng},${origin.lat};${destination.lng},${destination.lat}?overview=full&geometries=geojson`;
-
-  const timeoutController = new AbortController();
-  const timeoutId = window.setTimeout(() => timeoutController.abort(), 4500);
-
-  const onAbort = () => timeoutController.abort();
-  signal?.addEventListener('abort', onAbort);
+  const res = await fetchWithTimeout(url, 10_000, signal);
+  if (!res || !res.ok) return null;
 
   try {
-    const res = await fetch(url, { signal: timeoutController.signal });
-    if (!res.ok) return null;
     const data = await res.json();
     const coords: Array<[number, number]> | undefined = data?.routes?.[0]?.geometry?.coordinates;
     if (!coords || coords.length < 2) return null;
 
-    // GeoJSON is [lng, lat] -> convert to [lat, lng]
     const latLngs: LatLng[] = coords.map(([lng, lat]) => [lat, lng]);
     osrmCache.set(cacheKey, latLngs);
     return latLngs;
   } catch {
     return null;
-  } finally {
-    window.clearTimeout(timeoutId);
-    signal?.removeEventListener('abort', onAbort);
+  }
+}
+
+async function fetchBrouterRailRoute(
+  origin: { lat: number; lng: number },
+  destination: { lat: number; lng: number },
+  signal?: AbortSignal
+): Promise<LatLng[] | null> {
+  const cacheKey = `${origin.lat.toFixed(4)},${origin.lng.toFixed(4)}->${destination.lat.toFixed(4)},${destination.lng.toFixed(4)}`;
+  const cached = railCache.get(cacheKey);
+  if (cached) return cached;
+
+  const url = `https://brouter.de/brouter?lonlats=${origin.lng},${origin.lat}|${destination.lng},${destination.lat}&profile=rail&alternativeidx=0&format=geojson`;
+  const res = await fetchWithTimeout(url, 12_000, signal);
+  if (!res || !res.ok) return null;
+
+  try {
+    const data = await res.json();
+    const coords: Array<number[]> | undefined = data?.features?.[0]?.geometry?.coordinates;
+    if (!coords || coords.length < 2) return null;
+
+    // GeoJSON from BRouter is [lng, lat, elevation?]
+    const latLngs: LatLng[] = coords.map(([lng, lat]) => [lat, lng]);
+    railCache.set(cacheKey, latLngs);
+    return latLngs;
+  } catch {
+    return null;
   }
 }
 
 /**
  * Resolves the best available physical corridor for the journey:
- * - Bus: Real highway/road geometry via OSRM (falls back to straight line if offline)
- * - Train: Curated rail corridor waypoints along major trunk lines
+ * - Bus: Real highway/road geometry via OSRM
+ * - Train: Real OSM railway geometry via BRouter rail profile (with station-corridor fallback)
  * - Ferry: Maritime waypoints avoiding islands/peninsulas
  * - Flight: Curved great-circle air corridor
  */
@@ -208,11 +240,15 @@ export async function resolveJourneyRoute(
     }
     return {
       points: buildRoutePoints(journey.origin, journey.destination, 'bus', 48),
-      routeSource: '기본 경로 (오프라인 폴백)',
+      routeSource: '기본 도로 경로 (폴백)',
     };
   }
 
   if (journey.mode === 'train') {
+    const railPoints = await fetchBrouterRailRoute(journey.origin, journey.destination, signal);
+    if (railPoints) {
+      return { points: railPoints, routeSource: '실제 철도 선로(OSM) 매칭' };
+    }
     const waypoints = lookupCorridorWaypoints(
       RAIL_CORRIDOR_WAYPOINTS,
       journey.origin.id,
@@ -221,7 +257,7 @@ export async function resolveJourneyRoute(
     if (waypoints) {
       return {
         points: interpolatePolylineSegments([originPt, ...waypoints, destPt], 8),
-        routeSource: '철도 간선 경유역 노선',
+        routeSource: '철도 간선 경유역 노선 (폴백)',
       };
     }
     return {
